@@ -67,7 +67,7 @@ function total() { return S.people.reduce(function (a, p) { return a + count(p);
 var app = document.getElementById('app');
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function phonesHtml() { return E.phones.map(function (x) { return '<span class="nw">' + esc(x[0]) + ' <a href="tel:' + x[1].replace(/\D/g, '') + '">' + esc(x[1]) + '</a></span>'; }).join('　'); }
-function top() { return (TEST ? '<span class="testbar">測試模式：資料不會進正式名冊</span>' : '') + '<div class="top"><img src="' + E.base + 'assets/emblem.png" alt="台北廣慈宮"><div class="tt">' + esc(E.short) + '線上登記<small>' + esc(E.yearLabel) + '</small></div></div>'; }
+function top() { return (TEST ? '<span class="testbar">測試模式：只做測試，不會排進點燈名單</span>' : '') + '<div class="top"><img src="' + E.base + 'assets/emblem.png" alt="台北廣慈宮"><div class="tt">' + esc(E.short) + '線上登記<small>' + esc(E.yearLabel) + '</small></div></div>'; }
 function steps(k) { var a = ['填寫點燈人', '聯絡人', '確認送出'], h = '<div class="steplab">第 ' + k + ' 步，共 3 步：' + a[k - 1] + '</div><div class="steps">'; for (var i = 1; i <= 3; i++) h += '<span' + (i <= k ? ' class="on"' : '') + '></span>'; return h + '</div>'; }
 function opt(v, t, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + t + '</option>'; }
 function seg(act, vals, cur, i, cls) { var h = '<div class="seg' + (cls ? ' ' + cls : '') + '">'; vals.forEach(function (v) { h += '<button type="button" data-act="' + act + '" data-v="' + v + '" data-i="' + i + '"' + (cur === v ? ' class="on"' : '') + '>' + v + '</button>'; }); return h + '</div>'; }
@@ -122,8 +122,8 @@ function petCard(p, i) {
 }
 function petMsg(p) { var b = petBirth(p); if (b.ok && p.bm !== 'none') return '燈牌會寫：' + esc(b.txt); if (p.bm === 'full' && p.cal === 'solar' && p.sy && p.sm && p.sd) return '<span style="color:#b3261e">日期看不懂，請再確認（例：112 年 4 月 5 日）</span>'; return ''; }
 function card(p, i) { return p.kind === 'pet' ? petCard(p, i) : personCard(p, i); }
-function sumBar(label, act) { var n = total(); return '<div class="sum"><div class="l">共 <b>' + n + '</b> 盞，功德金 <b>' + (n * E.price).toLocaleString() + '</b> 元<br><span style="font-size:14px">（' + esc(E.payNote) + '）</span></div><button type="button" class="btn" data-act="' + act + '">' + label + '</button></div>'; }
-function isOpen() { return TEST || !S.status || S.status.open !== false; }   // 測試網址（?test=1）暫停時也能填
+function sumBar(label, act) { var n = total(); return '<div class="sum"><div class="err">' + esc(S.err) + '</div><div class="l">共 <b>' + n + '</b> 盞，功德金 <b>' + (n * E.price).toLocaleString() + '</b> 元<br><span style="font-size:14px">（' + esc(E.payNote) + '）</span></div><button type="button" class="btn" data-act="' + act + '">' + label + '</button></div>'; }
+function isOpen() { return TEST || !S.status || S.status.open !== false; }   // 測試網址（?test=測試碼）暫停時也能填
 
 var R = {
   home: function () {
@@ -147,7 +147,7 @@ var R = {
       h += '<button type="button" class="btn ghost" data-act="add">＋ 再幫一位家人登記</button>';
       if (E.pet) h += '<button type="button" class="btn ghost" data-act="addpet">＋ 加一隻毛孩（' + esc(E.pet.item) + '）</button>';
     } else h += '<div class="note">一次最多登記 ' + MAX_PEOPLE + ' 位，其他請送出後再登記一次。</div>';
-    return h + '<div class="err">' + esc(S.err) + '</div>' + sumBar('下一步：填聯絡人', 'toContact') + '</div>';
+    return h + sumBar('下一步：填聯絡人', 'toContact') + '</div>';
   },
   contact: function () {
     return top() + '<div class="body">' + steps(2) + '<h1>聯絡人</h1><p style="font-size:16px;color:#4a403a;margin:0">有問題時宮裡會打這支電話。查詢登記也要用。</p>' +
@@ -166,7 +166,7 @@ var R = {
       p.lamps.forEach(function (l) { h += '<span class="lp">' + l + '</span>'; }); h += '</div>';
     });
     h += '<div class="cf">聯絡人：' + esc(S.contact.name) + '　' + esc(S.contact.phone) + '</div>';
-    return h + '<div class="err">' + esc(S.err) + '</div>' + sumBar(S.err ? '再送一次' : '確認送出', 'submit') + '<button type="button" class="btn ghost" data-act="go" data-v="form" style="margin-top:8px">回去修改</button></div>';
+    return h + sumBar(S.err ? '再送一次' : '確認送出', 'submit') + '<button type="button" class="btn ghost" data-act="go" data-v="form" style="margin-top:8px">回去修改</button></div>';
   },
   done: function () {
     return top() + '<div class="body"><div class="done"><span class="badge">登記完成</span><p style="margin:12px 0 0;font-size:16px">您的登記序號</p><div class="no">' + esc(S.no) + '</div><p style="font-size:17px;margin:0">請<b>截圖保存</b>這個畫面</p></div>' +
@@ -175,7 +175,7 @@ var R = {
   },
   query: function () {
     return top() + '<div class="body"><h1>查詢我的登記</h1><label class="f">手機號碼</label><input type="tel" data-q="phone" placeholder="0912345678" inputmode="numeric" value="' + esc(S.qphone || '') + '">' +
-      '<label class="f">登記序號</label><input type="tel" data-q="no" placeholder="例：0007" inputmode="numeric" value="' + esc(S.qno || '') + '">' +
+      '<label class="f">登記序號</label><input type="text" data-q="no" placeholder="例：0007" autocapitalize="characters" autocomplete="off" value="' + esc(S.qno || '') + '">' +
       '<div class="err">' + esc(S.err) + '</div><button type="button" class="btn" data-act="doquery">查詢</button><div id="qres">' + (S.qres || '') + '</div><button type="button" class="btn ghost" data-act="go" data-v="home">回首頁</button></div>';
   }
 };
@@ -186,7 +186,7 @@ function go(s) { S.screen = s; S.err = ''; if (s !== 'query') S.qres = ''; if (s
 function validPeople() {
   if (!S.people.length) return '至少要登記一位';
   for (var i = 0; i < S.people.length; i++) {
-    var p = S.people[i], w = '第 ' + (i + 1) + ' 位';
+    var p = S.people[i], w = '第 ' + (i + 1) + ' 位'; S.errAt = i;
     if (p.kind === 'pet') {
       if (!p.name.trim()) return w + '還沒填毛孩的名字';
       if (!p.sp || (p.sp === '其他' && !p.spx.trim())) return w + '還沒選種類';
@@ -234,7 +234,7 @@ function submit() {
   });
 }
 function doQuery() {
-  var no = (S.qno || '').replace(/\s/g, ''), ph = (S.qphone || '').replace(/\D/g, '');
+  var no = (S.qno || '').replace(/\s/g, '').toUpperCase(), ph = (S.qphone || '').replace(/\D/g, '');
   if (!/^09\d{8}$/.test(ph) || !no) { S.err = '請輸入手機（10 碼）與登記序號'; draw(true); return; }
   S.err = ''; S.qres = '<div class="note">查詢中…</div>'; draw(true);
   api({ a: 'query', ev: E.code, phone: ph, no: no }).then(function (r) {
@@ -266,7 +266,11 @@ app.addEventListener('click', function (e) {
   else if (a === 'sp') { p.sp = b.dataset.v; draw(true); }
   else if (a === 'bm') { p.bm = b.dataset.v; draw(true); }
   else if (a === 'cal') { p.cal = b.dataset.v === '國曆' ? 'solar' : 'lunar'; draw(true); }
-  else if (a === 'toContact') { S.err = validPeople(); if (S.err) draw(true); else go('contact'); }
+  else if (a === 'toContact') {   // 沒填完：錯誤顯示在黏在底部的那條，並捲到出錯的那一位
+    S.err = validPeople();
+    if (!S.err) go('contact');
+    else { draw(true); var ec = app.querySelectorAll('.person')[S.errAt]; if (ec) ec.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  }
   else if (a === 'toConfirm') {
     var ph = S.contact.phone.replace(/\D/g, '');
     S.err = !S.contact.name.trim() ? '還沒填聯絡人姓名' : !/^09\d{8}$/.test(ph) ? '手機號碼要 10 碼、09 開頭' : !S.agree ? '請勾選「我已閱讀並同意」' : '';
