@@ -128,6 +128,7 @@ function isOpen() { return TEST || !S.status || S.status.open !== false; }   // 
 var R = {
   home: function () {
     var h = top() + '<div class="body"><div class="hero"><div class="yr">' + esc(E.yearLabel) + '</div><div class="big">' + esc(E.short) + '</div><div class="hl">' + E.heroLines.map(esc).join('<br>') + '</div></div>';
+    if (isOpen() && TS.state === 'bad') h += tsHelp();
     if (!isOpen()) {
       h += '<div class="note stop">' + esc(S.status.msg || '線上登記目前暫停。') + '</div><div class="note">歡迎來電或到宮內登記：<br>' + phonesHtml() + '</div>';
       h += '<button type="button" class="btn ghost" data-act="go" data-v="query">查詢我的登記</button>';
@@ -166,6 +167,7 @@ var R = {
       p.lamps.forEach(function (l) { h += '<span class="lp">' + l + '</span>'; }); h += '</div>';
     });
     h += '<div class="cf">聯絡人：' + esc(S.contact.name) + '　' + esc(S.contact.phone) + '</div>';
+    if (TS.state === 'bad') h += tsHelp();
     return h + sumBar(S.err ? '再送一次' : '確認送出', 'submit') + '<button type="button" class="btn ghost" data-act="go" data-v="form" style="margin-top:8px">回去修改</button></div>';
   },
   done: function () {
@@ -179,8 +181,8 @@ var R = {
       '<div class="err">' + esc(S.err) + '</div><button type="button" class="btn" data-act="doquery">查詢</button><div id="qres">' + (S.qres || '') + '</div><button type="button" class="btn ghost" data-act="go" data-v="home">回首頁</button></div>';
   }
 };
-function draw(keep) { var st = window.scrollY; app.innerHTML = R[S.screen]() + '<div class="foot">台北廣慈宮・' + esc(E.short) + '線上登記</div>' + (S.sending ? '<div class="sending">送出中，請稍候…</div>' : ''); window.scrollTo(0, keep ? st : 0); }
-function go(s) { S.screen = s; S.err = ''; if (s !== 'query') S.qres = ''; if (s === 'form' || s === 'contact') S.key = ''; draw(); }   // 回去改過就算新的一筆（不沿用舊送出代碼，免得改的內容被當成重送而丟掉）
+function draw(keep) { var st = window.scrollY; app.innerHTML = R[S.screen]() + '<div class="foot">台北廣慈宮・' + esc(E.short) + '線上登記</div>' + (S.sending ? '<div class="sending">送出中，請稍候…</div>' : S.checking ? '<div class="sending">安全檢查中，請稍候…</div>' : ''); window.scrollTo(0, keep ? st : 0); }
+function go(s) { TS.waiting = false; S.checking = false; clearTimeout(TS.timer); tsAsk(false); S.screen = s; S.err = ''; if (s !== 'query') S.qres = ''; if (s === 'form' || s === 'contact') S.key = ''; draw(); }   // 回去改過就算新的一筆（不沿用舊送出代碼，免得改的內容被當成重送而丟掉）
 
 /* ---------- 檢查 ---------- */
 function validPeople() {
@@ -205,7 +207,7 @@ function validPeople() {
 }
 function payload() {
   return {
-    a: 'submit', ev: E.code, test: TEST ? TEST_KEY : false, key: S.key, website: S.contact.website || '',
+    a: 'submit', ev: E.code, test: TEST ? TEST_KEY : false, key: S.key, ts: TS.token, website: S.contact.website || '',
     contact: { name: S.contact.name.trim(), phone: S.contact.phone.replace(/\D/g, '') },
     people: S.people.map(function (p) {
       if (p.kind === 'pet') { var b = petBirth(p); return { kind: 'pet', name: p.name.trim(), sex: petLabel(p), y: b.y, m: b.m, d: b.d, leap: !!b.leap, h: '吉', lamps: [E.pet.item], how: b.how }; }
@@ -213,6 +215,76 @@ function payload() {
     })
   };
 }
+
+/* ---------- 真人驗證（Cloudflare Turnstile；config.js 有 turnstile 站台金鑰才開） ----------
+ * 元件放在 #app 外面（重畫畫面不會動到它），一打開網頁就在背景檢查，通行證 5 分鐘過期會自己換新；
+ * 多數人什麼都看不到。Cloudflare 判斷要人點一下時，等按了「確認送出」才跳出小視窗請他點方框，點完自動送出。
+ * 這個瀏覽器過不了（載不進來、不支援、連錯兩次）→ 首頁與確認頁顯示「改用手機瀏覽器開啟」與電話。 */
+var TS = { on: !!E.turnstile, wid: null, token: '', state: E.turnstile ? 'loading' : 'off', errs: 0, code: '', waiting: false, timer: 0, wrap: null };
+function inLine() { return /\bLine\//i.test(navigator.userAgent); }
+function extUrl() { var u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); return u.toString(); }   // LINE 看到這個參數會改用手機的瀏覽器開
+function tsHelp() {
+  var h = '<div class="note warn tshelp"><b>這個瀏覽器沒辦法完成送出前的安全檢查。</b><br>';
+  if (inLine()) h += '請按下面的按鈕，改用手機的瀏覽器開啟再登記（已經填的要重填一次）。<a class="btn ghost" href="' + esc(extUrl()) + '">用手機瀏覽器開啟</a>';
+  else h += '請改用手機的 Safari 或 Chrome 開這個網頁再登記。如果是從 LINE、臉書點進來的，請點畫面角落的「⋯」，選「用瀏覽器開啟」。';
+  return h + '<div style="margin-top:8px">也歡迎來電登記：<br>' + phonesHtml() + '</div></div>';
+}
+function tsAsk(show) { if (TS.wrap) TS.wrap.classList.toggle('ask', !!show); }
+function tsRepaint() { if (S.screen === 'home' || S.screen === 'confirm') draw(true); }   // 填寫中不重畫（會打斷輸入），到下一個畫面自然會出現
+function tsBad(why) {
+  var was = TS.state, waited = TS.waiting; TS.state = 'bad'; TS.token = ''; TS.why = why; tsAsk(false);
+  if (waited) { TS.waiting = false; clearTimeout(TS.timer); S.checking = false; S.err = '安全檢查沒有通過，還不能送出。請照上面的說明換一個瀏覽器，或來電登記。'; }
+  if (was !== 'bad' || waited) tsRepaint();
+}
+function tsGot(token) {
+  var was = TS.state; TS.token = token; TS.state = 'ok'; TS.errs = 0; tsAsk(false);
+  if (TS.waiting) { TS.waiting = false; clearTimeout(TS.timer); S.checking = false; S.err = ''; submit(); return; }
+  if (was === 'bad') { if (/安全檢查/.test(S.err)) S.err = ''; tsRepaint(); }   // 恢復了：「換瀏覽器」的說明與錯誤一起收掉
+}
+function tsReset() { TS.token = ''; if (TS.state !== 'bad') TS.state = 'loading'; try { if (window.turnstile && TS.wid !== null) turnstile.reset(TS.wid); } catch (e) {} }
+function tsWait() {
+  if (TS.state === 'bad') { S.err = '安全檢查沒有通過，還不能送出。請照上面的說明換一個瀏覽器，或來電登記。'; tsReset(); draw(true); return; }
+  TS.waiting = true; S.err = '';
+  if (TS.state === 'interactive') { tsAsk(true); return; }
+  S.checking = true; draw(true);
+  clearTimeout(TS.timer); TS.timer = setTimeout(function () {   // 等了 20 秒還沒有：不卡住畫面，請他再按一次；元件可能掛了，順便重啟
+    if (!TS.waiting) return; TS.waiting = false; S.checking = false; tsReset();
+    S.err = '安全檢查還沒完成，請過幾秒再按一次「確認送出」。一直不行，請改用手機的 Safari 或 Chrome 開這個網頁，或來電登記。'; draw(true);
+  }, 20000);
+}
+function tsRender() {
+  try {
+    TS.wid = turnstile.render('#tsbox', {
+      sitekey: E.turnstile, action: 'submit', language: 'zh-tw', size: 'flexible', appearance: 'interaction-only',
+      callback: tsGot,
+      'expired-callback': function () { TS.token = ''; if (TS.state === 'ok') TS.state = 'loading'; },
+      'timeout-callback': function () { TS.token = ''; tsAsk(false); if (TS.state !== 'bad') TS.state = 'loading'; try { turnstile.reset(TS.wid); } catch (e) {} },
+      'error-callback': function (code) { TS.code = String(code || ''); TS.token = ''; TS.errs++; if (TS.errs >= 2 || /^(110[12]|400|200100)/.test(TS.code)) tsBad('error'); },   // 不回傳 true：讓元件照自己的做法重試
+      'unsupported-callback': function () { tsBad('unsupported'); },
+      'before-interactive-callback': function () {
+        TS.state = 'interactive';
+        if (TS.waiting) { clearTimeout(TS.timer); S.checking = false; draw(true); tsAsk(true); }
+      },
+      'after-interactive-callback': function () { tsAsk(false); if (TS.state === 'interactive') TS.state = 'loading'; }
+    });
+  } catch (e) { tsBad('error'); }
+}
+function tsInit() {
+  if (!TS.on) return;
+  var w = TS.wrap = document.createElement('div'); w.id = 'tswrap';
+  w.innerHTML = '<div class="tscard"><p class="tslab">最後一步：請點一下下面的方框，點完會自動送出</p><div id="tsbox"></div><button type="button" class="link tsclose">先不送出，回去再看看</button></div>';
+  document.body.appendChild(w);
+  w.querySelector('.tsclose').addEventListener('click', function () { TS.waiting = false; tsAsk(false); });
+  window.__tsReady = tsRender;
+  var s = document.createElement('script'); s.async = true; s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__tsReady';
+  s.onerror = function () { tsBad('load'); };
+  document.head.appendChild(s);
+  setTimeout(function () { if (!window.turnstile && TS.state !== 'bad') tsBad('load'); }, 15000);
+  // 網路回來、或手機從睡眠／別的 App 切回來時，手上沒有通行證就重拿一張（不等信眾按了才發現）
+  var again = function () { if (window.turnstile && !TS.token && TS.state !== 'interactive' && !S.sending && document.visibilityState !== 'hidden') tsReset(); };
+  window.addEventListener('online', again); document.addEventListener('visibilitychange', again);
+}
+window.__TS = TS;
 
 /* ---------- 後台 ---------- */
 function api(body, ms) {
@@ -223,14 +295,15 @@ function api(body, ms) {
   return fetch(url, opt).then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }, function (e) { clearTimeout(timer); throw e; });
 }
 function submit() {
-  if (S.sending) return;
+  if (S.sending || S.checking) return;
+  if (TS.on && !TS.token) { tsWait(); return; }   // 通行證還沒拿到：等它（多半一兩秒），拿到會自己接著送
   S.sending = true; S.err = ''; draw(true);
   api(payload()).then(function (res) {
-    S.sending = false;
+    S.sending = false; tsReset();                 // 通行證只能用一次：後台回來了才換新的（斷網當下去換，元件會卡死，12-13 審查實測）
     if (res && res.ok) { S.no = res.no; S.doneTotal = total(); S.qphone = S.contact.phone.replace(/\D/g, ''); S.qno = res.no; S.people = []; S.key = ''; go('done'); return; }
     S.err = (res && res.msg) || '送出沒有成功，請稍後再試，或來電登記。'; if (res && res.closed) S.status = { open: false, msg: res.msg }; draw(true);
   }, function () {
-    S.sending = false; S.err = '網路不穩，送出沒有成功。資料還在，請按「再送一次」；一直不行請來電登記：' + E.phones.map(function (x) { return x[0] + ' ' + x[1]; }).join('、'); draw(true);
+    S.sending = false; tsReset(); S.err = '網路不穩，送出沒有成功。資料還在，請按「再送一次」；一直不行請來電登記：' + E.phones.map(function (x) { return x[0] + ' ' + x[1]; }).join('、'); draw(true);
   });
 }
 function doQuery() {
@@ -240,8 +313,10 @@ function doQuery() {
   api({ a: 'query', ev: E.code, phone: ph, no: no }).then(function (r) {
     if (!r || !r.ok) { S.qres = '<div class="note">' + esc((r && r.msg) || '查不到這組手機與序號，請確認後再試，或來電詢問。') + '</div>'; draw(true); return; }
     var h = '<div class="note"><b>序號 ' + esc(r.no) + '</b>　' + esc(r.time) + ' 收到<table class="q">';
-    r.items.forEach(function (x) { h += '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.lamps.join('、')) + '</td></tr>'; });
-    h += '</table><p style="margin:8px 0 0;font-size:16px">共 ' + r.count + ' 盞<br>宮內處理：' + esc(r.state) + '<br>功德金：' + (r.paid ? '已收到，感謝您' : '尚未收到（' + esc(E.payNote) + '）') + '</p></div>';
+    (r.items || []).forEach(function (x) { h += '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.lamps.join('、')) + '</td></tr>'; });
+    h += '</table><p style="margin:8px 0 0;font-size:16px">共 ' + r.count + ' 盞<br>宮內處理：' + esc(r.state) + '<br>功德金：' + (r.paid ? '已收到，感謝您' : '尚未收到（' + esc(E.payNote) + '）') + '</p>';
+    if (r.brief) h += '<p style="margin:8px 0 0;font-size:15px;color:#6c6259">這支手機剛才查不到的次數比較多，為了保護個人資料，暫時不顯示姓名與燈種；一小時後再查就看得到，或來電詢問。</p>';
+    h += '</div>';
     S.qres = h; draw(true);
   }, function () { S.qres = '<div class="note warn">網路不穩，查詢沒有成功，請稍後再試。</div>'; draw(true); });
 }
@@ -295,6 +370,7 @@ window.addEventListener('beforeunload', function (e) { if (S.screen !== 'done' &
 /* ---------- 開始 ---------- */
 if (Q.get('q') === '1') S.screen = 'query';
 draw();
+tsInit();
 api(null, 12000).then(function (r) { if (r && r.ok) { S.status = { open: r.open, msg: r.msg }; if (S.screen === 'home') draw(true); } }, function () { /* 看不到狀態也先讓人填；送出時後台會再擋 */ });
 window.__S = S;
 })();
