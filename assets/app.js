@@ -155,8 +155,7 @@ var R = {
       '<label class="f">聯絡人姓名</label><input type="text" data-c="name" value="' + esc(S.contact.name) + '" placeholder="例：王大同" maxlength="20" autocomplete="name">' +
       '<label class="f">手機號碼</label><input type="tel" data-c="phone" value="' + esc(S.contact.phone) + '" placeholder="0912345678" inputmode="numeric" autocomplete="tel" maxlength="12">' +
       '<div class="hp" aria-hidden="true"><label>網站<input type="text" data-c="website" tabindex="-1" autocomplete="off"></label></div>' +
-      '<div class="agree"><details><summary>個人資料怎麼使用（點開看全文）</summary><p>' + esc(E.privacy) + '</p></details>' +
-      '<label class="chk" style="margin-top:10px"><input type="checkbox" data-c="agree"' + (S.agree ? ' checked' : '') + '>我已閱讀並同意</label></div>' +
+
       '<div class="err">' + esc(S.err) + '</div><button type="button" class="btn" data-act="toConfirm">下一步：確認</button><button type="button" class="btn ghost" data-act="go" data-v="form">上一步</button></div>';
   },
   confirm: function () {
@@ -348,7 +347,7 @@ app.addEventListener('click', function (e) {
   }
   else if (a === 'toConfirm') {
     var ph = S.contact.phone.replace(/\D/g, '');
-    S.err = !S.contact.name.trim() ? '還沒填聯絡人姓名' : !/^09\d{8}$/.test(ph) ? '手機號碼要 10 碼、09 開頭' : !S.agree ? '請勾選「我已閱讀並同意」' : '';
+    S.err = !S.contact.name.trim() ? '還沒填聯絡人姓名' : !/^09\d{8}$/.test(ph) ? '手機號碼要 10 碼、09 開頭' : '';
     if (S.err) draw(true); else { if (!S.key) S.key = newKey(); go('confirm'); }
   }
   else if (a === 'submit') submit();
